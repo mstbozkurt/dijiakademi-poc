@@ -91,7 +91,8 @@ test.describe("Veri, izolasyon, dosya", () => {
     expect((await (await newClient()).post("/api/v1/files", { multipart: { file: { name: "a.png", mimeType: "image/png", buffer: PNG_1PX } } })).status()).toBe(401);
     // Doğrudan URL ile erişilemez
     for (const p of ["/uploads/", `/uploads/${a.familyId}/`, "/dijiakademi-data/", "/.env", "/prisma/schema.prisma", "/package.json"]) {
-      expect((await a.api.get(p)).status(), p).toBe(404);
+      // 404 (uygulama) ya da 403 (Hostinger web sunucusu nokta-dosyaları kendisi engelliyor): ikisi de erişim yok demektir.
+      expect([403, 404], p).toContain((await a.api.get(p)).status());
     }
   });
 
