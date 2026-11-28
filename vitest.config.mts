@@ -1,0 +1,13 @@
+import path from "node:path";
+import { defineConfig } from "vitest/config";
+
+export default defineConfig({
+  test: { include: ["tests/unit/**/*.test.ts"], environment: "node", testTimeout: 30_000 },
+  resolve: {
+    alias: {
+      "@": path.resolve(__dirname, "src"),
+      // "server-only" yalnız Next derlemesinde anlamlıdır; birim testinde boş modül
+      "server-only": path.resolve(__dirname, "tests/unit/_bos.ts"),
+    },
+  },
+});

@@ -1,0 +1,159 @@
+// DijiAkademi POC şeması. Yalnız sentetik veri.
+// MariaDB 10.5 ile uyumlu tutulur: JSON sütunu, SKIP LOCKED, yerel UUID tipi kullanılmaz.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+model Family {
+  id        String   @id @db.VarChar(36)
+  name      String   @db.VarChar(120)
+  createdAt DateTime @default(now())
+  users     User[]
+  notes     Note[]
+  files     FileRecord[]
+
+  @@map("family")
+}
+
+// --- Better Auth çekirdek tabloları (+ username eklentisi, + ek alanlar) ---
+model User {
+  id              String    @id @db.VarChar(36)
+  name            String    @db.VarChar(120)
+  email           String    @unique @db.VarChar(191)
+  emailVerified   Boolean   @default(false)
+  image           String?   @db.Text
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  username        String?   @unique @db.VarChar(60)
+  displayUsername String?   @db.VarChar(60)
+  // Ek alanlar: istemciden yazılamaz (auth.ts içinde input:false)
+  role            String    @default("parent") @db.VarChar(20)
+  familyId        String?   @db.VarChar(36)
+  family          Family?   @relation(fields: [familyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  sessions        Session[]
+  accounts        Account[]
+  notes           Note[]    @relation("StudentNotes")
+
+  // Bileşik yabancı anahtarların hedefi: (familyId, id)
+  @@unique([familyId, id])
+  @@map("user")
+}
+
+model Session {
+  id        String   @id @db.VarChar(36)
+  expiresAt DateTime
+  token     String   @unique @db.VarChar(191)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?  @db.VarChar(64)
+  userAgent String?  @db.Text
+  userId    String   @db.VarChar(36)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id @db.VarChar(36)
+  accountId             String    @db.VarChar(191)
+  providerId            String    @db.VarChar(60)
+  userId                String    @db.VarChar(36)
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?   @db.Text
+  refreshToken          String?   @db.Text
+  idToken               String?   @db.Text
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?   @db.Text
+  password              String?   @db.Text
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id @db.VarChar(36)
+  identifier String   @db.VarChar(191)
+  value      String   @db.Text
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("verification")
+}
+
+// --- Aile verisi ---
+model Note {
+  id        String   @id @db.VarChar(36)
+  familyId  String   @db.VarChar(36)
+  studentId String   @db.VarChar(36)
+  body      String   @db.Text
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  family    Family   @relation(fields: [familyId], references: [id])
+  // Bileşik yabancı anahtar: not, başka ailenin öğrencisine bağlanamaz
+  // onUpdate: Restrict zorunlu — MariaDB, hedef sütunu kendisi de yabancı anahtar olan bileşik
+  // anahtarda ON UPDATE CASCADE kabul etmiyor (errno 150; 10.5 ve 11.8, 28.11.2026 denemesi).
+  student   User     @relation("StudentNotes", fields: [familyId, studentId], references: [familyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([familyId, studentId])
+  @@map("note")
+}
+
+model FileRecord {
+  id           String   @id @db.VarChar(36)
+  familyId     String   @db.VarChar(36)
+  ownerId      String   @db.VarChar(36)
+  mime         String   @db.VarChar(60)
+  size         Int
+  sha256       String   @db.VarChar(64)
+  originalName String   @db.VarChar(191)
+  storageKey   String   @db.VarChar(191)
+  createdAt    DateTime @default(now())
+  family       Family   @relation(fields: [familyId], references: [id])
+
+  @@index([familyId])
+  @@map("file_record")
+}
+
+// --- Altyapı ---
+model JobLock {
+  name        String   @id @db.VarChar(60)
+  holder      String?  @db.VarChar(60)
+  lockedUntil DateTime
+
+  @@map("job_lock")
+}
+
+model CronRun {
+  id         String    @id @db.VarChar(36)
+  holder     String    @db.VarChar(60)
+  status     String    @db.VarChar(20) // ran | skipped
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
+
+  @@index([startedAt])
+  @@map("cron_run")
+}
+
+// E-posta gönderimi POC'ta yapılmaz; gönderilecek ileti buraya yazılır (parola sıfırlama testi için)
+model MailOutbox {
+  id        String   @id @db.VarChar(36)
+  toAddress String   @db.VarChar(191)
+  subject   String   @db.VarChar(191)
+  body      String   @db.Text
+  createdAt DateTime @default(now())
+
+  @@index([toAddress])
+  @@map("mail_outbox")
+}
