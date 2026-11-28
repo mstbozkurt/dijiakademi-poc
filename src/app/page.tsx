@@ -5,6 +5,7 @@ import { Sayac } from "@/components/Sayac";
 export const dynamic = "force-dynamic";
 
 export default function Home() {
+  const bozuk: number = "bu bir tip hatasidir"; // DA-001-P01 test 25: bilerek bozuk surum
   return (
     <main>
       <h1>DijiAkademi POC</h1>
